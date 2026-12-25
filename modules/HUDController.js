@@ -33,10 +33,17 @@ class HudController {
 
     this.initMediaListeners();
     this.updateClock();
-    setInterval(() => {
+    this.intervalId = setInterval(() => {
       this.updateClock();
       this.updateProgressBar();
     }, 500);
+  }
+
+  destroy() {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
   }
 
   initMediaListeners() {

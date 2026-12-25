@@ -1,17 +1,37 @@
 class VortexShader {
   constructor(canvasId, imageUrl) {
     this.canvas = document.getElementById(canvasId);
+    this.imageUrl = imageUrl;
     this.gl = this.canvas
       ? (this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl'))
       : null;
     this.program = null;
+    this.texture = null;
+    this.contextLost = false;
     this.ready = false;
     this.aspect = window.innerWidth / Math.max(1, window.innerHeight);
 
-    if (!this.gl) {
-      console.warn('[VortexShader] WebGL not avaible.');
+    if (!this.gl || !this.canvas) {
+      console.warn('[VortexShader] WebGL non disponibile su questo contesto.');
       return;
     }
+
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.ready = false;
+      this.program = null;
+      console.warn('[VortexShader] Contesto WebGL perso; in attesa di ripristino.');
+    }, false);
+
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.initShaders();
+      if (this.program) {
+        this.loadTexture(this.imageUrl);
+        this.resize();
+      }
+    }, false);
 
     this.initShaders();
     if (!this.program) return;
@@ -22,7 +42,7 @@ class VortexShader {
   }
 
   resize() {
-    if (!this.gl || !this.canvas) return;
+    if (!this.gl || !this.canvas || this.contextLost) return;
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight;
     this.aspect = this.canvas.width / Math.max(1, this.canvas.height);
@@ -193,10 +213,11 @@ class VortexShader {
 
   loadTexture(url) {
     const gl = this.gl;
-    const texture = gl.createTexture();
+    this.texture = gl.createTexture();
     const img = new Image();
     img.onload = () => {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
+      if (this.contextLost || !this.texture) return;
+      gl.bindTexture(gl.TEXTURE_2D, this.texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -211,7 +232,7 @@ class VortexShader {
   }
 
   render(timeSec, bassEnergy, hueRad, hueNorm1, hueNorm2, dimFactor, shaderActive, laserScan, ambientGlow) {
-    if (!this.gl || !this.ready || !this.program) return;
+    if (!this.gl || this.contextLost || !this.ready || !this.program) return;
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniform1f(this.uTime, timeSec);
