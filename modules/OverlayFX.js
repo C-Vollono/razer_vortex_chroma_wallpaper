@@ -1,9 +1,10 @@
 class OverlayFX {
   constructor(canvasId) {
     this.canvas = document.getElementById(canvasId);
-    this.ctx = this.canvas.getContext('2d');
-    this.width = this.canvas.width = window.innerWidth;
-    this.height = this.canvas.height = window.innerHeight;
+    this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.dpr = 1;
 
     this.cursorTrail = [];
     this.waves = [];
@@ -12,10 +13,8 @@ class OverlayFX {
     this.comets = [];
     for (let i = 0; i < 24; i++) this.comets.push(this.createComet(true));
 
-    window.addEventListener('resize', () => {
-      this.width = this.canvas.width = window.innerWidth;
-      this.height = this.canvas.height = window.innerHeight;
-    });
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
 
     window.addEventListener('mousemove', (e) => {
       let x = e.clientX;
@@ -41,6 +40,17 @@ class OverlayFX {
     });
   }
 
+  resize() {
+    if (!this.canvas || !this.ctx) return;
+    this.width = Math.max(1, window.innerWidth);
+    this.height = Math.max(1, window.innerHeight);
+    this.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
   createComet(randomStart = true) {
     return {
       t: randomStart ? Math.random() : 0,
@@ -56,8 +66,8 @@ class OverlayFX {
   evalBezier(t, p0, p1, p2, p3) {
     const u = 1 - t;
     return {
-      x: (u*u*u * p0.x + 3*u*u*t * p1.x + 3*u*t*t * p2.x + t*t*t * p3.x) * this.width,
-      y: (u*u*u * p0.y + 3*u*u*t * p1.y + 3*u*t*t * p2.y + t*t*t * p3.y) * this.height
+      x: (u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x) * this.width,
+      y: (u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y) * this.height
     };
   }
 
@@ -105,7 +115,6 @@ class OverlayFX {
     }
   }
 
-  // Calcola la tonalità esatta in base alla modalità ('rgb', 'dual' o 'single')
   getElementHue(colorState, ratio, now = 0) {
     if (colorState.mode === 'single') {
       return colorState.primaryHue % 360;
@@ -118,7 +127,11 @@ class OverlayFX {
   }
 
   render(now, audio, config, colorState, dimFactor) {
+    if (!this.ctx || !this.canvas) return;
     const ctx = this.ctx;
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
 
     const centerX = this.width / 2;
@@ -134,7 +147,6 @@ class OverlayFX {
       this.lastWaveTime = now;
     }
 
-    ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
     // 1. Scia del cursore
@@ -193,10 +205,7 @@ class OverlayFX {
         ctx.beginPath();
         ctx.arc(head.x, head.y, 2.8 + audio.bassEnergy * 1.5, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * edgeFade * dimFactor})`;
-        ctx.shadowBlur = 14;
-        ctx.shadowColor = `hsla(${cometHue}, 100%, 60%, ${edgeFade})`;
         ctx.fill();
-        ctx.shadowBlur = 0;
       }
     });
 
@@ -237,6 +246,17 @@ class OverlayFX {
       ctx.stroke();
     }
 
+    // Bagliore diffuso singolo sull'anello (evita shadowBlur dentro il loop)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, baseRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${glowHue}, 100%, 52%, ${(0.35 + audio.bassEnergy * 0.35) * dimFactor})`;
+    ctx.lineWidth = 8;
+    ctx.shadowBlur = 24 + audio.bassEnergy * 16;
+    ctx.shadowColor = `hsla(${glowHue}, 100%, 52%, ${0.85 * dimFactor})`;
+    ctx.stroke();
+    ctx.restore();
+
     const ringSegments = 72;
     for (let s = 0; s < ringSegments; s++) {
       const a1 = (s / ringSegments) * Math.PI * 2 - Math.PI / 2;
@@ -247,8 +267,6 @@ class OverlayFX {
       ctx.arc(centerX, centerY, baseRadius, a1, a2);
       ctx.strokeStyle = `hsla(${segHue}, 100%, 58%, ${(0.75 + audio.bassEnergy * 0.25 + idleBreath) * dimFactor})`;
       ctx.lineWidth = 4.2;
-      ctx.shadowBlur = 22 + audio.bassEnergy * 18;
-      ctx.shadowColor = `hsla(${segHue}, 100%, 52%, ${0.95 * dimFactor})`;
       ctx.stroke();
     }
 
@@ -298,6 +316,9 @@ class OverlayFX {
       }
 
     } else {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(2.6, this.width / 620);
+
       for (let i = 0; i < bars; i++) {
         const outerHeight = Math.max(4, audio.smoothBars[i] * maxBarOuter);
         const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
@@ -312,10 +333,6 @@ class OverlayFX {
 
         const barHue = this.getElementHue(colorState, i / bars, now);
         ctx.strokeStyle = `hsla(${barHue}, 100%, 60%, ${0.95 * dimFactor})`;
-        ctx.lineWidth = Math.max(2.6, this.width / 620);
-        ctx.lineCap = 'round';
-        ctx.shadowBlur = 12;
-        ctx.shadowColor = `hsla(${barHue}, 100%, 52%, ${0.9 * dimFactor})`;
 
         ctx.beginPath();
         ctx.moveTo(x1, y1);

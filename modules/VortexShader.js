@@ -1,19 +1,48 @@
 class VortexShader {
   constructor(canvasId, imageUrl) {
     this.canvas = document.getElementById(canvasId);
-    this.gl = this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl');
+    this.imageUrl = imageUrl;
+    this.gl = this.canvas
+      ? (this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl'))
+      : null;
+    this.program = null;
+    this.texture = null;
+    this.contextLost = false;
     this.ready = false;
-    this.aspect = window.innerWidth / window.innerHeight;
+    this.aspect = window.innerWidth / Math.max(1, window.innerHeight);
 
-    if (!this.gl) return;
+    if (!this.gl || !this.canvas) {
+      console.warn('[VortexShader] WebGL non disponibile su questo contesto.');
+      return;
+    }
+
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.ready = false;
+      this.program = null;
+      console.warn('[VortexShader] Contesto WebGL perso; in attesa di ripristino.');
+    }, false);
+
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.initShaders();
+      if (this.program) {
+        this.loadTexture(this.imageUrl);
+        this.resize();
+      }
+    }, false);
+
     this.initShaders();
+    if (!this.program) return;
+
     this.loadTexture(imageUrl);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
 
   resize() {
-    if (!this.gl) return;
+    if (!this.gl || !this.canvas || this.contextLost) return;
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight;
     this.aspect = this.canvas.width / Math.max(1, this.canvas.height);
@@ -76,11 +105,9 @@ class VortexShader {
         vec3 col = texColor.rgb;
         float luma = dot(col, vec3(0.299, 0.587, 0.114));
 
-        // 1. Elimina il vecchio alone verde diffuso di bg.jpg lasciando intatte solo le scie nitide e il logo
         float sharpLineMask = smoothstep(0.16, 0.42, luma);
         col *= mix(0.18, 1.0, sharpLineMask);
 
-        // 2. Onda fluida sulle scie luminose
         if (u_shaderActive > 0.5) {
           float glowFactor = smoothstep(0.18, 0.68, luma) * trailMask;
           float diagCoord = uv.x * 5.0 + uv.y * 2.5;
@@ -88,7 +115,6 @@ class VortexShader {
           col += col * glowFactor * (wave * 0.65 + u_bass * 0.75);
         }
 
-        // 3. Laser Scan sul logo centrale
         if (u_laserScan > 0.5) {
           float logoEdge = smoothstep(0.06, 0.35, luma) * logoMask;
           float cycle = mod(u_time, 7.0);
@@ -99,11 +125,9 @@ class VortexShader {
           }
         }
 
-        // Rotazione colore applicata alle scie
         vec3 rotated = hueRotate(col, u_hueShift);
         col = mix(col, rotated, sharpLineMask);
 
-        // 4. Aloni ambientali laterali puri (identici al centro: Colore 1 a sinistra, Colore 2 a destra)
         if (u_ambientGlow > 0.5) {
           float leftEdge = pow(clamp(1.0 - uv.x * 2.15, 0.0, 1.0), 2.3);
           float rightEdge = pow(clamp((uv.x - 0.53) * 2.15, 0.0, 1.0), 2.3);
@@ -125,11 +149,20 @@ class VortexShader {
 
     const vs = this.compileShader(gl.VERTEX_SHADER, vsSource);
     const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSource);
+    if (!vs || !fs) return;
 
-    this.program = gl.createProgram();
-    gl.attachShader(this.program, vs);
-    gl.attachShader(this.program, fs);
-    gl.linkProgram(this.program);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('[VortexShader] Program link error:', gl.getProgramInfoLog(program));
+      gl.deleteProgram(program);
+      return;
+    }
+
+    this.program = program;
     gl.useProgram(this.program);
 
     const vertices = new Float32Array([
@@ -168,15 +201,23 @@ class VortexShader {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
+
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const typeName = type === gl.VERTEX_SHADER ? 'VERTEX' : 'FRAGMENT';
+      console.error(`[VortexShader] ${typeName} compile error:`, gl.getShaderInfoLog(shader));
+      gl.deleteShader(shader);
+      return null;
+    }
     return shader;
   }
 
   loadTexture(url) {
     const gl = this.gl;
-    const texture = gl.createTexture();
+    this.texture = gl.createTexture();
     const img = new Image();
     img.onload = () => {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
+      if (this.contextLost || !this.texture) return;
+      gl.bindTexture(gl.TEXTURE_2D, this.texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -184,11 +225,14 @@ class VortexShader {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       this.ready = true;
     };
+    img.onerror = () => {
+      console.error(`[VortexShader] Impossibile caricare la texture: ${url}`);
+    };
     img.src = url;
   }
 
   render(timeSec, bassEnergy, hueRad, hueNorm1, hueNorm2, dimFactor, shaderActive, laserScan, ambientGlow) {
-    if (!this.gl || !this.ready) return;
+    if (!this.gl || this.contextLost || !this.ready || !this.program) return;
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniform1f(this.uTime, timeSec);

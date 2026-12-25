@@ -18,10 +18,20 @@ class AudioEngine {
     let rawBass = 0;
     let totalSum = 0;
 
+    const len = this.rawAudio.length;
+    const halfLen = Math.floor(len / 2);
+    const hasStereo = len >= 128;
+
     for (let i = 0; i < 8; i++) {
-      rawBass += (this.rawAudio[i] || 0) + (this.rawAudio[i + 64] || 0);
+      const left = this.rawAudio[i] || 0;
+      const right = hasStereo
+        ? (this.rawAudio[i + 64] || 0)
+        : (len > 0 ? (this.rawAudio[Math.min(len - 1, i + halfLen)] || 0) : 0);
+      rawBass += left + right;
     }
-    for (let i = 0; i < 64; i++) {
+
+    const sumLimit = Math.min(64, len);
+    for (let i = 0; i < sumLimit; i++) {
       totalSum += (this.rawAudio[i] || 0);
     }
 
@@ -41,24 +51,29 @@ class AudioEngine {
       let bandGain = 1.0;
 
       if (ratio < 0.30) {
-        // Bassi (parte alta)
         audioIndex = Math.floor((ratio / 0.30) * 8);
         bandGain = 1.15;
       } else if (ratio < 0.72) {
-        // Medi / Voci (lati destro e sinistro)
         audioIndex = 8 + Math.floor(((ratio - 0.30) / 0.42) * 20);
         bandGain = 1.65;
       } else {
-        // Alti / Dettagli (parte bassa)
         audioIndex = 29 + Math.floor(((ratio - 0.72) / 0.28) * 25);
         bandGain = 2.15;
       }
 
-      // Combina canale sinistro e destro per avere sempre segnale pieno
-      const stereoVal = ((this.rawAudio[audioIndex] || 0) + (this.rawAudio[audioIndex + 64] || 0)) * 0.5;
+      if (len > 0) {
+        audioIndex = Math.min(audioIndex, len - 1);
+      }
+
+      const leftVal = len > 0 ? (this.rawAudio[audioIndex] || 0) : 0;
+      const rightIdx = hasStereo
+        ? Math.min(len - 1, audioIndex + 64)
+        : (len > 0 ? Math.min(len - 1, audioIndex + halfLen) : 0);
+      const rightVal = len > 0 ? (this.rawAudio[rightIdx] || 0) : 0;
+
+      const stereoVal = (leftVal + rightVal) * 0.5;
       const rawVal = stereoVal * sensitivity * bandGain;
 
-      // Curva espansa per far risaltare bene anche i segnali medio-bassi
       let targetVal = Math.tanh(Math.pow(rawVal, 0.52) * 1.45);
 
       if (this.isSilent) {

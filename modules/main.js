@@ -1,8 +1,8 @@
 const config = {
   visualizerStyle: 'bars',
-  colorMode: 'rgb',         // 'rgb' | 'dual' | 'single'
-  customHue: 195,           // Blu ciano default
-  secondaryHue: 278,        // Viola default
+  colorMode: 'rgb',         
+  customHue: 195,           
+  secondaryHue: 278,        
   showClock: true,
   showMedia: true,
   hudHoverFade: true,
@@ -40,9 +40,8 @@ function parseWallpaperColorToHue(colorStr, fallback) {
   return Math.round(h * 60) % 360;
 }
 
-// Interpolazione morbida lungo il percorso più breve tra due tonalità (0..360)
 function lerpHue(h1, h2, t) {
-  let diff = ((h2 - h1 + 540) % 360) - 180;
+  const diff = ((h2 - h1 + 540) % 360) - 180;
   return (h1 + diff * t + 360) % 360;
 }
 
@@ -51,28 +50,28 @@ let animFrameId = null;
 
 window.wallpaperPropertyListener = {
   applyUserProperties: function(properties) {
-    if (properties.visualizerstyle) config.visualizerStyle = properties.visualizerstyle.value;
-    if (properties.colormode) config.colorMode = properties.colormode.value;
-    if (properties.customcolor) config.customHue = parseWallpaperColorToHue(properties.customcolor.value, 195);
-    if (properties.secondarycolor) config.secondaryHue = parseWallpaperColorToHue(properties.secondarycolor.value, 278);
-    if (properties.showclock) config.showClock = properties.showclock.value;
-    if (properties.showmedia) config.showMedia = properties.showmedia.value;
-    if (properties.hudhoverfade) config.hudHoverFade = properties.hudhoverfade.value;
-    if (properties.hudbottom) config.hudBottomOffset = properties.hudbottom.value;
-    if (properties.hudscale) config.hudScale = properties.hudscale.value / 100;
-    if (properties.radiusscale) config.radiusMultiplier = properties.radiusscale.value / 100;
-    if (properties.sensitivity) config.sensitivity = properties.sensitivity.value / 100;
-    if (properties.ambientglow) config.ambientGlow = properties.ambientglow.value;
-    if (properties.shockwaves) config.shockwaves = properties.shockwaves.value;
-    if (properties.glitcheffect) config.glitchEffect = properties.glitcheffect.value;
-    if (properties.nightmode) config.nightMode = properties.nightmode.value;
-    if (properties.nightbrightness) config.nightBrightness = properties.nightbrightness.value / 100;
-    if (properties.gpushader) config.gpuShader = properties.gpushader.value;
-    if (properties.laserscan) config.laserScan = properties.laserscan.value;
-    if (properties.chromasync) config.chromaSync = properties.chromasync.value;
+    if (properties.visualizerstyle !== undefined) config.visualizerStyle = properties.visualizerstyle.value;
+    if (properties.colormode !== undefined) config.colorMode = properties.colormode.value;
+    if (properties.customcolor !== undefined) config.customHue = parseWallpaperColorToHue(properties.customcolor.value, 195);
+    if (properties.secondarycolor !== undefined) config.secondaryHue = parseWallpaperColorToHue(properties.secondarycolor.value, 278);
+    if (properties.showclock !== undefined) config.showClock = Boolean(properties.showclock.value);
+    if (properties.showmedia !== undefined) config.showMedia = Boolean(properties.showmedia.value);
+    if (properties.hudhoverfade !== undefined) config.hudHoverFade = Boolean(properties.hudhoverfade.value);
+    if (properties.hudbottom !== undefined) config.hudBottomOffset = Number(properties.hudbottom.value);
+    if (properties.hudscale !== undefined) config.hudScale = Number(properties.hudscale.value) / 100;
+    if (properties.radiusscale !== undefined) config.radiusMultiplier = Number(properties.radiusscale.value) / 100;
+    if (properties.sensitivity !== undefined) config.sensitivity = Number(properties.sensitivity.value) / 100;
+    if (properties.ambientglow !== undefined) config.ambientGlow = Boolean(properties.ambientglow.value);
+    if (properties.shockwaves !== undefined) config.shockwaves = Boolean(properties.shockwaves.value);
+    if (properties.glitcheffect !== undefined) config.glitchEffect = Boolean(properties.glitcheffect.value);
+    if (properties.nightmode !== undefined) config.nightMode = properties.nightmode.value;
+    if (properties.nightbrightness !== undefined) config.nightBrightness = Number(properties.nightbrightness.value) / 100;
+    if (properties.gpushader !== undefined) config.gpuShader = Boolean(properties.gpushader.value);
+    if (properties.laserscan !== undefined) config.laserScan = Boolean(properties.laserscan.value);
+    if (properties.chromasync !== undefined) config.chromaSync = Boolean(properties.chromasync.value);
   },
   setPaused: function(paused) {
-    isPaused = paused;
+    isPaused = Boolean(paused);
     if (!isPaused && !animFrameId) {
       animFrameId = requestAnimationFrame(loop);
     }
@@ -106,14 +105,12 @@ function loop(now) {
     secondaryHue = (hueOffset + 65) % 360;
     hueRad = (continuousHue * 0.25) * Math.PI / 180;
   } else if (config.colorMode === 'dual') {
-    // Onda lenta tra Primary Color e Secondary Color
     const blend = Math.sin(now * 0.0012) * 0.5 + 0.5;
     primaryHue = config.customHue;
     secondaryHue = config.secondaryHue;
     hueOffset = lerpHue(primaryHue, secondaryHue, blend);
     hueRad = ((hueOffset - 112) * Math.PI) / 180;
   } else {
-    // Colore singolo fisso
     primaryHue = config.customHue;
     secondaryHue = config.customHue;
     hueOffset = config.customHue;
@@ -138,7 +135,6 @@ function loop(now) {
     config.ambientGlow
   );
 
-  // Passiamo primaryHue e secondaryHue a OverlayFX e HudController
   const colorState = {
     mode: config.colorMode,
     hueOffset: hueOffset,
@@ -150,7 +146,9 @@ function loop(now) {
   hud.updateStyles(colorState, audio, dimFactor, now);
 
   if (config.chromaSync) {
-    chroma.update(now, hueOffset, audio.bassEnergy, config.colorMode !== 'rgb');
+    chroma.update(now, hueOffset, audio.bassEnergy, {
+      isStaticColor: config.colorMode !== 'rgb'
+    });
   }
 
   animFrameId = requestAnimationFrame(loop);
