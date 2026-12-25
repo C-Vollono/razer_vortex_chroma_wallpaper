@@ -43,9 +43,9 @@ The project is built with zero external dependencies using vanilla JavaScript ES
     ├── LICENSE                  # MIT License
     ├── README.md                # Project documentation
     └── modules/
-        ├── AudioAnalyzer.js     # 3-band FFT frequency smoothing & beat detection
+        ├── AudioEngine.js       # 3-band FFT frequency smoothing & beat detection
         ├── ChromaSync.js        # Razer Chroma / iCUE peripheral LED bridge
-        ├── HudController.js     # Clock, Windows Media Integration & hover fade logic
+        ├── HUDController.js     # Clock, Windows Media Integration & hover fade logic
         ├── OverlayFX.js         # 2D Canvas radial visualizer, vortex comets & shockwaves
         ├── VortexShader.js      # WebGL GLSL vertex/fragment shader pipeline
         └── main.js              # Core render loop & Wallpaper Engine property listener

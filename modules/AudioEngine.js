@@ -18,10 +18,20 @@ class AudioEngine {
     let rawBass = 0;
     let totalSum = 0;
 
+    const len = this.rawAudio.length;
+    const halfLen = Math.floor(len / 2);
+    const hasStereo = len >= 128;
+
     for (let i = 0; i < 8; i++) {
-      rawBass += (this.rawAudio[i] || 0) + (this.rawAudio[i + 64] || 0);
+      const left = this.rawAudio[i] || 0;
+      const right = hasStereo
+        ? (this.rawAudio[i + 64] || 0)
+        : (len > 0 ? (this.rawAudio[Math.min(len - 1, i + halfLen)] || 0) : 0);
+      rawBass += left + right;
     }
-    for (let i = 0; i < 64; i++) {
+
+    const sumLimit = Math.min(64, len);
+    for (let i = 0; i < sumLimit; i++) {
       totalSum += (this.rawAudio[i] || 0);
     }
 
@@ -54,8 +64,18 @@ class AudioEngine {
         bandGain = 2.15;
       }
 
+      if (len > 0) {
+        audioIndex = Math.min(audioIndex, len - 1);
+      }
+
+      const leftVal = len > 0 ? (this.rawAudio[audioIndex] || 0) : 0;
+      const rightIdx = hasStereo
+        ? Math.min(len - 1, audioIndex + 64)
+        : (len > 0 ? Math.min(len - 1, audioIndex + halfLen) : 0);
+      const rightVal = len > 0 ? (this.rawAudio[rightIdx] || 0) : 0;
+
       // Combina canale sinistro e destro per avere sempre segnale pieno
-      const stereoVal = ((this.rawAudio[audioIndex] || 0) + (this.rawAudio[audioIndex + 64] || 0)) * 0.5;
+      const stereoVal = (leftVal + rightVal) * 0.5;
       const rawVal = stereoVal * sensitivity * bandGain;
 
       // Curva espansa per far risaltare bene anche i segnali medio-bassi

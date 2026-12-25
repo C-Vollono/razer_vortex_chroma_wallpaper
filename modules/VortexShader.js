@@ -1,19 +1,28 @@
 class VortexShader {
   constructor(canvasId, imageUrl) {
     this.canvas = document.getElementById(canvasId);
-    this.gl = this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl');
+    this.gl = this.canvas
+      ? (this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl'))
+      : null;
+    this.program = null;
     this.ready = false;
-    this.aspect = window.innerWidth / window.innerHeight;
+    this.aspect = window.innerWidth / Math.max(1, window.innerHeight);
 
-    if (!this.gl) return;
+    if (!this.gl) {
+      console.warn('[VortexShader] WebGL non disponibile su questo contesto.');
+      return;
+    }
+
     this.initShaders();
+    if (!this.program) return;
+
     this.loadTexture(imageUrl);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
 
   resize() {
-    if (!this.gl) return;
+    if (!this.gl || !this.canvas) return;
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight;
     this.aspect = this.canvas.width / Math.max(1, this.canvas.height);
@@ -125,11 +134,20 @@ class VortexShader {
 
     const vs = this.compileShader(gl.VERTEX_SHADER, vsSource);
     const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSource);
+    if (!vs || !fs) return;
 
-    this.program = gl.createProgram();
-    gl.attachShader(this.program, vs);
-    gl.attachShader(this.program, fs);
-    gl.linkProgram(this.program);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('[VortexShader] Program link error:', gl.getProgramInfoLog(program));
+      gl.deleteProgram(program);
+      return;
+    }
+
+    this.program = program;
     gl.useProgram(this.program);
 
     const vertices = new Float32Array([
@@ -168,6 +186,13 @@ class VortexShader {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
+
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const typeName = type === gl.VERTEX_SHADER ? 'VERTEX' : 'FRAGMENT';
+      console.error(`[VortexShader] ${typeName} compile error:`, gl.getShaderInfoLog(shader));
+      gl.deleteShader(shader);
+      return null;
+    }
     return shader;
   }
 
@@ -184,11 +209,14 @@ class VortexShader {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       this.ready = true;
     };
+    img.onerror = () => {
+      console.error(`[VortexShader] Impossibile caricare la texture: ${url}`);
+    };
     img.src = url;
   }
 
   render(timeSec, bassEnergy, hueRad, hueNorm1, hueNorm2, dimFactor, shaderActive, laserScan, ambientGlow) {
-    if (!this.gl || !this.ready) return;
+    if (!this.gl || !this.ready || !this.program) return;
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniform1f(this.uTime, timeSec);
