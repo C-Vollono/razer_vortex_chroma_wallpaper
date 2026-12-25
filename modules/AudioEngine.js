@@ -51,15 +51,12 @@ class AudioEngine {
       let bandGain = 1.0;
 
       if (ratio < 0.30) {
-        // Bassi (parte alta)
         audioIndex = Math.floor((ratio / 0.30) * 8);
         bandGain = 1.15;
       } else if (ratio < 0.72) {
-        // Medi / Voci (lati destro e sinistro)
         audioIndex = 8 + Math.floor(((ratio - 0.30) / 0.42) * 20);
         bandGain = 1.65;
       } else {
-        // Alti / Dettagli (parte bassa)
         audioIndex = 29 + Math.floor(((ratio - 0.72) / 0.28) * 25);
         bandGain = 2.15;
       }
@@ -74,11 +71,9 @@ class AudioEngine {
         : (len > 0 ? Math.min(len - 1, audioIndex + halfLen) : 0);
       const rightVal = len > 0 ? (this.rawAudio[rightIdx] || 0) : 0;
 
-      // Combina canale sinistro e destro per avere sempre segnale pieno
       const stereoVal = (leftVal + rightVal) * 0.5;
       const rawVal = stereoVal * sensitivity * bandGain;
 
-      // Curva espansa per far risaltare bene anche i segnali medio-bassi
       let targetVal = Math.tanh(Math.pow(rawVal, 0.52) * 1.45);
 
       if (this.isSilent) {

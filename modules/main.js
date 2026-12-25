@@ -1,8 +1,8 @@
 const config = {
   visualizerStyle: 'bars',
-  colorMode: 'rgb',         // 'rgb' | 'dual' | 'single'
-  customHue: 195,           // Blu ciano default
-  secondaryHue: 278,        // Viola default
+  colorMode: 'rgb',         
+  customHue: 195,           
+  secondaryHue: 278,        
   showClock: true,
   showMedia: true,
   hudHoverFade: true,
@@ -40,7 +40,6 @@ function parseWallpaperColorToHue(colorStr, fallback) {
   return Math.round(h * 60) % 360;
 }
 
-// Interpolazione morbida lungo il percorso più breve tra due tonalità (0..360)
 function lerpHue(h1, h2, t) {
   let diff = ((h2 - h1 + 540) % 360) - 180;
   return (h1 + diff * t + 360) % 360;
@@ -106,14 +105,12 @@ function loop(now) {
     secondaryHue = (hueOffset + 65) % 360;
     hueRad = (continuousHue * 0.25) * Math.PI / 180;
   } else if (config.colorMode === 'dual') {
-    // Onda lenta tra Primary Color e Secondary Color
     const blend = Math.sin(now * 0.0012) * 0.5 + 0.5;
     primaryHue = config.customHue;
     secondaryHue = config.secondaryHue;
     hueOffset = lerpHue(primaryHue, secondaryHue, blend);
     hueRad = ((hueOffset - 112) * Math.PI) / 180;
   } else {
-    // Colore singolo fisso
     primaryHue = config.customHue;
     secondaryHue = config.customHue;
     hueOffset = config.customHue;
@@ -138,7 +135,6 @@ function loop(now) {
     config.ambientGlow
   );
 
-  // Passiamo primaryHue e secondaryHue a OverlayFX e HudController
   const colorState = {
     mode: config.colorMode,
     hueOffset: hueOffset,
@@ -150,7 +146,9 @@ function loop(now) {
   hud.updateStyles(colorState, audio, dimFactor, now);
 
   if (config.chromaSync) {
-    chroma.update(now, hueOffset, audio.bassEnergy, config.colorMode !== 'rgb');
+    chroma.update(now, hueOffset, audio.bassEnergy, {
+      isStaticColor: config.colorMode !== 'rgb'
+    });
   }
 
   animFrameId = requestAnimationFrame(loop);

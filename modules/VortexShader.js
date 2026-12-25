@@ -9,7 +9,7 @@ class VortexShader {
     this.aspect = window.innerWidth / Math.max(1, window.innerHeight);
 
     if (!this.gl) {
-      console.warn('[VortexShader] WebGL non disponibile su questo contesto.');
+      console.warn('[VortexShader] WebGL not avaible.');
       return;
     }
 
@@ -85,11 +85,9 @@ class VortexShader {
         vec3 col = texColor.rgb;
         float luma = dot(col, vec3(0.299, 0.587, 0.114));
 
-        // 1. Elimina il vecchio alone verde diffuso di bg.jpg lasciando intatte solo le scie nitide e il logo
         float sharpLineMask = smoothstep(0.16, 0.42, luma);
         col *= mix(0.18, 1.0, sharpLineMask);
 
-        // 2. Onda fluida sulle scie luminose
         if (u_shaderActive > 0.5) {
           float glowFactor = smoothstep(0.18, 0.68, luma) * trailMask;
           float diagCoord = uv.x * 5.0 + uv.y * 2.5;
@@ -97,7 +95,6 @@ class VortexShader {
           col += col * glowFactor * (wave * 0.65 + u_bass * 0.75);
         }
 
-        // 3. Laser Scan sul logo centrale
         if (u_laserScan > 0.5) {
           float logoEdge = smoothstep(0.06, 0.35, luma) * logoMask;
           float cycle = mod(u_time, 7.0);
@@ -108,11 +105,9 @@ class VortexShader {
           }
         }
 
-        // Rotazione colore applicata alle scie
         vec3 rotated = hueRotate(col, u_hueShift);
         col = mix(col, rotated, sharpLineMask);
 
-        // 4. Aloni ambientali laterali puri (identici al centro: Colore 1 a sinistra, Colore 2 a destra)
         if (u_ambientGlow > 0.5) {
           float leftEdge = pow(clamp(1.0 - uv.x * 2.15, 0.0, 1.0), 2.3);
           float rightEdge = pow(clamp((uv.x - 0.53) * 2.15, 0.0, 1.0), 2.3);

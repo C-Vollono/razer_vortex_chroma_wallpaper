@@ -21,6 +21,11 @@ class HudController {
     this.hasTrackTitle = false;
     this.lastSoundTime = 0;
 
+    this._lastClockBottom = null;
+    this._lastClockTransform = null;
+    this._lastMediaBottom = null;
+    this._lastMediaTransform = null;
+
     window.addEventListener('mousemove', (e) => {
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
@@ -140,23 +145,34 @@ class HudController {
     const bottomPx = `${this.config.hudBottomOffset}px`;
     const scaleVal = this.config.hudScale;
 
-    this.clockContainer.style.bottom = bottomPx;
-    this.clockContainer.style.transformOrigin = 'bottom left';
-    this.clockContainer.style.transform = `scale(${scaleVal})`;
+    if (this._lastClockBottom !== bottomPx) {
+      this.clockContainer.style.bottom = bottomPx;
+      this._lastClockBottom = bottomPx;
+    }
+    const clockTransform = `scale(${scaleVal})`;
+    if (this._lastClockTransform !== clockTransform) {
+      this.clockContainer.style.transformOrigin = 'bottom left';
+      this.clockContainer.style.transform = clockTransform;
+      this._lastClockTransform = clockTransform;
+    }
 
-    this.mediaContainer.style.bottom = bottomPx;
-    this.mediaContainer.style.transformOrigin = 'bottom right';
-    if (shouldShowMedia) {
-      this.mediaContainer.style.transform = `translateY(0) scale(${scaleVal})`;
-    } else {
-      this.mediaContainer.style.transform = `translateY(14px) scale(${scaleVal})`;
+    if (this._lastMediaBottom !== bottomPx) {
+      this.mediaContainer.style.bottom = bottomPx;
+      this._lastMediaBottom = bottomPx;
+    }
+    const mediaTransform = shouldShowMedia
+      ? `translateY(0) scale(${scaleVal})`
+      : `translateY(14px) scale(${scaleVal})`;
+    if (this._lastMediaTransform !== mediaTransform) {
+      this.mediaContainer.style.transformOrigin = 'bottom right';
+      this.mediaContainer.style.transform = mediaTransform;
+      this._lastMediaTransform = mediaTransform;
     }
 
     const h1 = colorState.primaryHue % 360;
     const h2 = colorState.secondaryHue % 360;
     const fixedHue = colorState.hueOffset % 360;
 
-    // Barra Chroma dell'orologio ('single', 'dual' o 'rgb')
     if (this.clockAccentBar) {
       if (colorState.mode === 'single') {
         const topCol = `hsl(${h1}, 100%, 60%)`;
@@ -177,13 +193,12 @@ class HudController {
       }
     }
 
-    // Etichetta NOW PLAYING
     const mediaAccent = colorState.mode !== 'rgb'
       ? `hsl(${h1}, 100%, 58%)`
       : (this.albumAccentColor || `hsl(${fixedHue}, 100%, 58%)`);
     this.mediaLabel.style.color = mediaAccent;
+    this.progressFill.style.backgroundColor = this.albumAccentColor || '#ffffff';
 
-    // Le 6 barre dell'equalizzatore
     const bandIndices = [2, 6, 12, 20, 30, 42];
     this.eqBars.forEach((bar, idx) => {
       const bandVal = audio.isSilent ? 0.12 : Math.min(1.0, Math.max(0.15, audio.smoothBars[bandIndices[idx]] * 1.35));
@@ -193,7 +208,7 @@ class HudController {
         bar.style.background = `linear-gradient(180deg, hsl(${h1}, 100%, 62%) 0%, hsl(${h1}, 100%, 42%) 100%)`;
       } else if (colorState.mode === 'dual') {
         const t = idx / (this.eqBars.length - 1);
-        let diff = ((h2 - h1 + 540) % 360) - 180;
+        const diff = ((h2 - h1 + 540) % 360) - 180;
         const barHue = (h1 + diff * t + 360) % 360;
         bar.style.background = `hsl(${barHue}, 100%, 58%)`;
       } else {
@@ -205,7 +220,7 @@ class HudController {
     const clockHoverFade = (this.config.hudHoverFade && this.isCursorOverElement(this.clockContainer)) ? 0.12 : 1.0;
     const mediaHoverFade = (this.config.hudHoverFade && this.isCursorOverElement(this.mediaContainer)) ? 0.12 : 1.0;
 
-    this.clockContainer.style.opacity = dimFactor * clockHoverFade;
-    this.mediaContainer.style.opacity = shouldShowMedia ? (dimFactor * mediaHoverFade) : 0;
+    this.clockContainer.style.opacity = String(dimFactor * clockHoverFade);
+    this.mediaContainer.style.opacity = String(shouldShowMedia ? (dimFactor * mediaHoverFade) : 0);
   }
 }
